@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { toPages } from "./_pages.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { chromium } = createRequire(join(root, "package.json"))("playwright");
 const pdf = [...readFileSync(join(root, "test", "fixtures", "ja-subset-identity.pdf"))];
@@ -26,7 +27,7 @@ await p.addInitScript((bytes) => {
   try { indexedDB.deleteDatabase("washi-pdf"); } catch {}
 }, pdf);
 await p.goto("file://" + join(root, "dist", "washi-pdf.html"));
-await p.waitForSelector(".card", { timeout: 20000 });
+await toPages(p, { timeout: 20000 });
 const label = await p.textContent("header").catch(() => "");
 console.log("opened via launchQueue:", /launched/.test(label ?? ""), "| console errors:", errs.length);
 await b.close();

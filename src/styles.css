@@ -1068,8 +1068,9 @@ html.col-resizing * {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* ツールバーが狭いとき（ノート PC の 1280〜1440 幅など）：道具のボタンを詰めて、全部が 1 段に見えるようにする */
-@container (max-width: 1010px) {
+/* ツールバーが狭いとき（ノート PC の 1280〜1440 幅など）：道具のボタンを詰めて、全部が 1 段に見えるようにする。
+   左右の列をたたむと幅が広がるが、広いときのゆったりした並びは約 1300px ないと入りきらないので、それまでは詰めておく */
+@container (max-width: 1300px) {
   .toolbar .tool {
     min-width: 0;
     padding: 5px 3px 4px;
@@ -3874,4 +3875,75 @@ html.col-resizing * {
 /* ダイアログの中では、題名はダイアログの見出しが兼ねる */
 .modal .crash h2 {
   display: none;
+}
+
+/* 圧縮のしかた：しかたごとに、説明と保存したときの大きさの見積もりを並べる */
+.compress-modes { display: grid; gap: 6px; }
+.compress-modes legend { font-weight: 600; margin-bottom: 4px; }
+.compress-mode { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.compress-mode.on { border-color: var(--accent); background: var(--accent-soft); }
+.compress-mode input { margin-top: 3px; }
+.compress-mode-text { display: grid; gap: 2px; }
+.compress-mode-text span { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.compress-mode-size { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.compress-mode.on .compress-mode-size { color: var(--text); font-weight: 600; }
+.compress-mode-size { unicode-bidi: plaintext; }
+
+/* ポートフォリオの中身：フォルダーごとに並べる */
+.portfolio-folder h4 { display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+.portfolio-folder h4 svg { width: 16px; height: 16px; }
+.portfolio-list .attach-row input[type="checkbox"] { width: 18px; height: 18px; }
+
+/* ---------- 左右のたたみ ---------- */
+/* 右の説明（何も選んでいないとき）：既定では閉じる。開いたときは見出しの横に閉じるボタン */
+.props.help-closed {
+  display: none;
+}
+.help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.help-head h3 {
+  margin: 0;
+}
+.toolbar-sub .help-toggle.on,
+.topbar .side-toggle.on {
+  color: var(--accent);
+}
+/* 左の道具の列とページの一覧のたたみ：広い画面だけ（狭い画面では道具の列が下に来て、一覧は出ない） */
+.topbar .side-toggle {
+  display: none;
+}
+@media (min-width: 1001px) {
+  .topbar .side-toggle {
+    display: inline-flex;
+  }
+  .editor.no-props {
+    grid-template-columns: 132px minmax(0, 1fr);
+  }
+  .app.side-hidden .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app.side-hidden .rail,
+  .app.side-hidden .strip {
+    display: none;
+  }
+  .app.side-hidden .editor {
+    grid-template-columns: minmax(0, 1fr) var(--props-w, 260px);
+  }
+  .app.side-hidden .editor.no-props {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* 説明を閉じているときに選んだものの設定：文書の上に重ねる（文書の幅は変えない） */
+  .props.floating {
+    position: absolute;
+    top: var(--float-top, 0px);
+    bottom: 0;
+    inset-inline-end: 0;
+    width: var(--props-w, 260px);
+    z-index: 5;
+    box-shadow: -8px 0 24px rgba(20, 28, 45, 0.14);
+  }
 }

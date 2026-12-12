@@ -7,6 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -62,6 +63,7 @@ const isEncrypted = async (file) => {
 await page.goto(html);
 await page.waitForSelector(".dropzone");
 await page.setInputFiles('input[type="file"][accept*="pdf"]', [fx("ja-subset-identity.pdf"), fx("en-standard14.pdf")]);
+await toPages(page);
 await page.waitForFunction(() => document.querySelectorAll(".card").length === 2);
 await idle();
 await page.click('button[role="tab"]:has-text("ツール")');
@@ -145,6 +147,7 @@ const pw = page.locator('.modal[aria-label="パスワードが必要です"]');
 await pw.waitFor();
 await pw.locator('input[type="password"]').fill("pw-9a");
 await pw.locator('input[type="password"]').press("Enter");
+await toPages(page);
 await page.waitForFunction(() => document.querySelectorAll(".card").length === 2);
 await idle();
 await page.waitForTimeout(1500);

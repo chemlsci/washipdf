@@ -4,6 +4,7 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -32,7 +33,7 @@ const open = async (file) => {
   await page.waitForSelector(".dropzone");
   if (await page.$('button:has-text("破棄する")')) await page.click('button:has-text("破棄する")');
   await page.setInputFiles('input[type="file"][accept*="pdf"]', file);
-  await page.waitForSelector(".card");
+  await toPages(page);
 };
 const openList = async () => {
   await page.click('button[role="tab"]:has-text("ツール")');

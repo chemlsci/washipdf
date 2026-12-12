@@ -2,6 +2,7 @@ import { useT } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { normRot } from "@/lib/geometry";
 import { getThumbnail } from "@/lib/render";
+import { useDpr } from "@/lib/useDpr";
 import type { PageItem, SourceDoc } from "@/lib/types";
 
 export function Thumb({ page, source, size = 150 }: { page: PageItem; source?: SourceDoc; size?: number }) {
@@ -10,6 +11,7 @@ export function Thumb({ page, source, size = 150 }: { page: PageItem; source?: S
   const rotation = normRot(page.baseRotation);
   const extra = normRot(page.extraRotation);
   const [url, setUrl] = useState<string | null>(null);
+  const dpr = useDpr();
   const [visible, setVisible] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -40,7 +42,7 @@ export function Thumb({ page, source, size = 150 }: { page: PageItem; source?: S
     return () => {
       alive = false;
     };
-  }, [source, page.srcIndex, rotation, visible]);
+  }, [source, page.srcIndex, rotation, visible, dpr]);
 
   const swap = extra % 180 !== 0;
   const w = swap ? page.height : page.width;

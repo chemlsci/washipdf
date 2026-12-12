@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -33,7 +34,7 @@ const fail = async (msg) => {
 await page.goto("file://" + html);
 await page.waitForSelector(".dropzone");
 await page.setInputFiles('input[type="file"][accept*="pdf"]', join(root, "test", "fixtures", "ja-libreoffice-writer.pdf"));
-await page.waitForSelector(".card");
+await toPages(page);
 await page.click('button[role="tab"]:has-text("編集")');
 await page.waitForSelector(".page-canvas");
 const bb = await page.locator(".page-slot.current .page").boundingBox();

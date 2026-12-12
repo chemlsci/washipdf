@@ -12,6 +12,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -61,6 +62,7 @@ const idle = async (page) => {
 };
 const openFiles = async (page, files, cards) => {
   await page.setInputFiles('input[type="file"][accept*="pdf"]', files);
+  await toPages(page);
   await page.waitForFunction((n) => document.querySelectorAll(".card").length === n, cards);
   await idle(page);
 };
@@ -88,7 +90,19 @@ const finish = async ({ context, errors, network }, label) => {
   await context.close();
 };
 /** 自動保存が書かれるのを待つ（変更が落ち着いてから 1.5 秒後に書く） */
-const waitAutosave = (page) => page.waitForTimeout(2600);
+// 下書きは、保存していない変更があるときだけ残る。一覧の先頭のページを回して戻し（見た目は同じ）、変更ありの状態にしてから待つ
+const touch = async (page) => {
+  if (!(await page.$(".card"))) return;
+  const card = page.locator(".card").first();
+  await card.hover();
+  await card.locator('.card-actions button[title="右回転"]').click();
+  await card.hover();
+  await card.locator('.card-actions button[title="左回転"]').click();
+};
+const waitAutosave = async (page) => {
+  await touch(page);
+  await page.waitForTimeout(2600);
+};
 const asksRestore = async (page) => {
   await page.waitForSelector(".dropzone");
   await page.waitForTimeout(1200);
@@ -185,7 +199,7 @@ const leaveBlocked = (page) =>
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
   await page.keyboard.press("Control+z");
-  await page.waitForSelector(".card");
+  await toPages(page);
   if (!(await title(page)).includes("en-standard14")) await fail("1b: 画像の取り込みを取りやめたのに、前の文書に戻せない");
   if (!(await activeTools()).includes("grayscale")) await fail("1b: 戻した文書の設定が消えている");
   // 画像から始める：前の文書の設定を引き継がない
@@ -193,7 +207,7 @@ const leaveBlocked = (page) =>
   await page.setInputFiles('input[type="file"][accept="image/*"][multiple]', png);
   await page.waitForSelector(".modal");
   await page.click(".modal .modal-foot button.primary");
-  await page.waitForSelector(".card");
+  await toPages(page);
   await idle(page);
   if ((await activeTools()).length) await fail(`1b: 画像から始めた文書に、前の文書の設定が残っている: ${await activeTools()}`);
   await page.keyboard.press("Control+z");
@@ -204,7 +218,7 @@ const leaveBlocked = (page) =>
   await setGray();
   await deleteAll(page);
   await page.click('.empty-alt button:has-text("白紙から始める")');
-  await page.waitForSelector(".card");
+  await toPages(page);
   if ((await activeTools()).length) await fail(`1b: 白紙から始めた文書に、前の文書の設定が残っている: ${await activeTools()}`);
   console.log("ok  1b. 全ページ削除 → 白紙・画像から始める：引き継がない（取りやめたときは、前の文書に戻せる）");
   await finish(s, "1b");
@@ -219,12 +233,12 @@ const leaveBlocked = (page) =>
   await deleteAll(page);
   // 「元に戻す」でページが戻る（同じ文書の続き）
   await page.keyboard.press("Control+z");
-  await page.waitForSelector(".card");
+  await toPages(page);
   await waitAutosave(page);
   await page.reload();
   if (!(await asksRestore(page))) await fail("2: ページを戻したあとの文書が自動保存されていない");
   await page.click('button:has-text("復元する")');
-  await page.waitForSelector(".card");
+  await toPages(page);
   await idle(page);
   await deleteAll(page);
   await page.waitForTimeout(800);
@@ -244,12 +258,12 @@ const leaveBlocked = (page) =>
   if (!(await asksRestore(page))) await fail("3: 復元を尋ねない（試験の前提）");
   await page.setInputFiles('input[type="file"][accept*="pdf"]', fx("ja-vertical.pdf"));
   await page.waitForTimeout(1500);
-  if (await page.locator(".card").count()) await fail("3: 尋ねている後ろで、ファイルが開かれた");
+  if (await page.locator(".card, .editor").count()) await fail("3: 尋ねている後ろで、ファイルが開かれた");
   const note = await page.locator(".modal .note").innerText().catch(() => "");
   if (!note.includes("ja-vertical.pdf")) await fail(`3: 開こうとしているファイルの案内が出ていない: ${note}`);
   await page.screenshot({ path: join(outDir, "doc-state-3-pending.png") });
   await page.click('button:has-text("復元する")');
-  await page.waitForSelector(".card");
+  await toPages(page);
   await idle(page);
   if (!(await title(page)).includes("en-standard14")) await fail(`3: 復元したのに、前回の文書になっていない: ${await title(page)}`);
   // もう一度：今度は破棄して、開こうとしていたファイルを開く
@@ -259,7 +273,7 @@ const leaveBlocked = (page) =>
   await page.setInputFiles('input[type="file"][accept*="pdf"]', fx("ja-vertical.pdf"));
   await page.waitForTimeout(800);
   await page.click('button:has-text("破棄する")');
-  await page.waitForSelector(".card");
+  await toPages(page);
   await idle(page);
   if (!(await title(page)).includes("ja-vertical")) await fail(`3: 破棄したのに、開こうとしたファイルが開かれていない: ${await title(page)}`);
   console.log("ok  3. 復元を尋ねている間に開いたファイル：答えが出るまで待ち、選んだとおりになる");
@@ -331,6 +345,7 @@ const leaveBlocked = (page) =>
   await page.reload();
   if (!(await asksRestore(page))) await fail("4: 元に戻したあと、自動保存されていない");
   await page.click('button:has-text("復元する")');
+  await toPages(page);
   await page.waitForFunction(() => document.querySelectorAll(".card").length === 3);
   await idle(page);
   if ((await fieldValue(await save("doc-state-4-restored.pdf"))) !== "init1") await fail("4: 復元した文書が、元に戻した状態でない");
@@ -384,7 +399,7 @@ for (const mode of ["書き込みが失敗する", "書ける"]) {
   );
   const { page } = s;
   await page.click(".dropzone");
-  await page.waitForSelector(".card");
+  await toPages(page);
   await idle(page);
   await page.click(".split-btn .menu-caret");
   await page.click('[data-menu="overwrite"]');
@@ -422,15 +437,18 @@ for (const mode of ["書き込みが失敗する", "書ける"]) {
   await dlg.waitFor();
   await dlg.locator('input[type="password"]').fill("user");
   await dlg.locator('input[type="password"]').press("Enter");
-  await page.waitForSelector(".card");
-  await page.waitForSelector('.toast:has-text("自動保存されません")', { timeout: 20000 }).catch(() => fail("6: 自動保存されないことを知らせていない"));
-  const text = await toasts(page);
-  if (!text.includes("パスワード付き")) await fail(`6: 理由が書かれていない: ${text}`);
+  await toPages(page);
+  // 下書きは編集してから書くので、自動保存されないことも、編集を始めたときに知らせる
+  await page.waitForTimeout(2600);
+  if ((await toasts(page)).includes("自動保存されません")) await fail("6: 編集していないのに、自動保存されないことを知らせた");
   if (await leaveBlocked(page)) await fail("6: 編集していないのに、閉じる前の確認が出る");
   await tab(page, "ツール");
   await page.click('.tool-card[data-tool="grayscale"]');
   await page.waitForTimeout(300);
   if (!(await leaveBlocked(page))) await fail("6: 自動保存されない文書を編集したのに、閉じる前の確認が出ない");
+  await page.waitForSelector('.toast:has-text("自動保存されません")', { timeout: 20000 }).catch(() => fail("6: 自動保存されないことを知らせていない"));
+  const text = await toasts(page);
+  if (!text.includes("パスワード付き")) await fail(`6: 理由が書かれていない: ${text}`);
   // 保存すれば、確認は出ない
   await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.click('button.btn.primary:has-text("保存")')]);
   await idle(page);
@@ -439,7 +457,7 @@ for (const mode of ["書き込みが失敗する", "書ける"]) {
   await page.click('.tool-card[data-tool="grayscale"]');
   await page.waitForTimeout(4000);
   if ((await toasts(page)).includes("自動保存されません")) await fail("6: 同じ文書で、同じ知らせを繰り返した");
-  console.log("ok  6. 自動保存されない文書：理由を 1 回知らせ、保存していない編集があれば閉じる前に確かめる");
+  console.log("ok  6. 自動保存されない文書：編集を始めたら理由を 1 回知らせ、保存していない編集があれば閉じる前に確かめる");
   await finish(s, "6");
 }
 
@@ -471,7 +489,7 @@ for (const mode of ["書き込みが失敗する", "書ける"]) {
   await page.reload();
   if (!(await asksRestore(page))) await fail("7: 復元を尋ねない");
   await page.click('button:has-text("復元する")');
-  await page.waitForSelector(".card");
+  await toPages(page);
   await page.waitForSelector(".toast");
   const t7 = await toasts(page);
   if (!t7.includes("パスワード保護") || !t7.includes("設定し直")) await fail(`7: 保護を設定し直すよう知らせていない: ${t7}`);

@@ -3,6 +3,7 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -37,7 +38,7 @@ await page.goto("file://" + html);
 await page.waitForSelector(".dropzone", { timeout: 30000 });
 if (await page.$('button:has-text("破棄する")')) await page.click('button:has-text("破棄する")');
 await page.setInputFiles('input[type="file"][accept*="pdf"]', [join(root, "test", "fixtures", "ja-vertical.pdf"), join(root, "test", "fixtures", "vector.pdf"), join(root, "test", "fixtures", "forms.pdf"), join(root, "test", "fixtures", "images.pdf")]);
-await page.waitForSelector(".card", { timeout: 30000 });
+await toPages(page, { timeout: 30000 });
 await page.waitForFunction(() => document.querySelectorAll(".card img").length >= 4, null, { timeout: 30000 });
 const labels = async () => page.$$eval(".card .src", (els) => els.map((e) => e.textContent.replace(/ p\.\d+$/, "")));
 const before = await labels();

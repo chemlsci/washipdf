@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -33,7 +34,7 @@ const fail = async (msg) => {
 await page.goto("file://" + html);
 await page.waitForSelector(".dropzone");
 await page.setInputFiles('input[type="file"][accept*="pdf"]', join(root, "test", "fixtures", "ja-form-table-libreoffice.pdf"));
-await page.waitForSelector(".card");
+await toPages(page);
 await page.click('button[role="tab"]:has-text("編集")');
 await page.waitForSelector(".page-canvas");
 await page.click('button.tool:has-text("入力欄")');
@@ -75,7 +76,7 @@ await page.goto("file://" + html);
 await page.waitForSelector(".dropzone");
 if (await page.$('button:has-text("破棄する")')) await page.click('button:has-text("破棄する")');
 await page.setInputFiles('input[type="file"][accept*="pdf"]', join(root, "test", "fixtures", "ja-form-blanks-libreoffice.pdf"));
-await page.waitForSelector(".card");
+await toPages(page);
 await page.click('button[role="tab"]:has-text("編集")');
 await page.waitForSelector(".page-canvas");
 await page.click('button.tool:has-text("入力欄")');

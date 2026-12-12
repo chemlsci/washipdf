@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -26,7 +27,7 @@ const idle = async (page) => {
 };
 const open = async (page, file) => {
   await page.setInputFiles('input[type="file"][accept*="pdf"]', fx(file));
-  await page.waitForSelector(".card");
+  await toPages(page);
   await idle(page);
 };
 const tab = async (page, name) => {
@@ -130,7 +131,7 @@ const newContext = () => browser.newContext({ viewport: { width: 1400, height: 9
   await page.reload();
   await page.waitForSelector('button:has-text("復元する")');
   await page.click('button:has-text("復元する")');
-  await page.waitForSelector(".card");
+  await toPages(page);
   await idle(page);
   await page.waitForTimeout(AUTOSAVE);
   if (await leaveBlocked(page)) fail("復元して自動保存できているのに、閉じる前に確かめる");
@@ -212,7 +213,7 @@ const newContext = () => browser.newContext({ viewport: { width: 1400, height: 9
     window.__openName = n;
   }, ["shared.pdf", readFileSync(fx("en-standard14.pdf")).toString("base64")]);
   await page.click('.dropzone[role="button"]');
-  await page.waitForSelector(".card");
+  await toPages(page);
   await idle(page);
   await grayscale(page);
   // ほかのアプリが書き換える

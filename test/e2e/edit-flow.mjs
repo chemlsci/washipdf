@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 // playwright はプロジェクトの devDependency か、グローバルにあるものを使う
 const require = createRequire(import.meta.url);
@@ -45,7 +46,7 @@ await page.waitForSelector(".dropzone", { timeout: 30000 });
 
 // PDF を読み込む
 await page.setInputFiles('input[type="file"][accept*="pdf"]', join(root, "test", "fixtures", "ja-subset-identity.pdf"));
-await page.waitForSelector(".card", { timeout: 30000 });
+await toPages(page, { timeout: 30000 });
 await page.screenshot({ path: join(outDir, "01-organize.png") });
 
 // 編集画面へ

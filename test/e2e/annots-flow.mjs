@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -37,7 +38,7 @@ page.on("console", (m) => {
 await page.goto("file://" + html);
 await page.waitForSelector(".dropzone", { timeout: 30000 });
 await page.setInputFiles('input[type="file"][accept*="pdf"]', join(root, "test", "fixtures", "ja-subset-identity.pdf"));
-await page.waitForSelector(".card", { timeout: 30000 });
+await toPages(page, { timeout: 30000 });
 await page.click('button[role="tab"]:has-text("編集")');
 await page.waitForSelector(".page-canvas");
 await page.waitForFunction(() => !document.querySelector(".page-loading"));

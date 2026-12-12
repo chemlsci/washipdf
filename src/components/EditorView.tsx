@@ -804,6 +804,25 @@ export function EditorView(p: Props) {
 
 
   const selected = selectedId ? page.objects.find((o) => o.id === selectedId) : undefined;
+  // 何も選んでいないときの右の説明（使い方）：既定では閉じておき、ボタンで開く。開け閉めは覚えておく
+  const [helpOpen, setHelpOpen] = useState(() => {
+    try {
+      return localStorage.getItem("washi-pdf.help") === "open";
+    } catch {
+      return false;
+    }
+  });
+  const toggleHelp = () =>
+    setHelpOpen((v) => {
+      try {
+        localStorage.setItem("washi-pdf.help", v ? "closed" : "open");
+      } catch {
+        /* 覚えられなくても動く */
+      }
+      return !v;
+    });
+  // 右の列を置かない（説明を閉じている）：選んだものの設定は、文書の幅を変えないよう文書の上に重ねて出す
+  const noProps = !helpOpen;
   const activeTool = TOOLS.find((t) => t.id === tool)!;
   // スマホ：道具は横に送らず、よく使うもの（と、いま選んでいる道具）だけを並べ、残りは「その他」の一覧から選ぶ
   const [moreTools, setMoreTools] = useState(false);
@@ -869,6 +888,19 @@ export function EditorView(p: Props) {
   const sideBySide = useMedia("(min-width: 1001px)") && !narrow;
   const [propsW, setPropsW] = useState(readPropsWidth);
   const editorRef = useRef<HTMLDivElement>(null);
+  // 重ねて出すパネルは、上の道具の並びを覆わないよう、文書の表示領域の上端から出す
+  const floating = noProps && !!selected && sideBySide;
+  useLayoutEffect(() => {
+    const ed = editorRef.current;
+    const st = stageRef.current;
+    if (!floating || !ed || !st) return;
+    const place = () => ed.style.setProperty("--float-top", `${Math.max(0, st.getBoundingClientRect().top - ed.getBoundingClientRect().top)}px`);
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(ed);
+    ro.observe(st);
+    return () => ro.disconnect();
+  }, [floating]);
   const savePropsW = (w: number) => {
     try {
       if (w === PROPS_W.def) localStorage.removeItem(PROPS_W.key);
@@ -967,7 +999,7 @@ export function EditorView(p: Props) {
   };
 
   return (
-    <div ref={editorRef} className={`editor ${typing ? "typing" : ""}`} style={sideBySide ? ({ "--props-w": `${shownPropsW}px` } as React.CSSProperties) : undefined}>
+    <div ref={editorRef} className={`editor ${typing ? "typing" : ""} ${noProps ? "no-props" : ""}`} style={sideBySide ? ({ "--props-w": `${shownPropsW}px` } as React.CSSProperties) : undefined}>
       <aside className="strip" ref={stripRef}>
         {pages.map((pg, i) => (
           <button key={pg.id} className={`strip-item ${pg.id === currentId ? "on" : ""}`} onClick={() => goToPage(pg.id)}>
@@ -1165,6 +1197,11 @@ export function EditorView(p: Props) {
                 <Icon name="chevron" />
               </button>
             </div>
+            {!selected && (
+              <button className={`icon-btn help-toggle ${helpOpen ? "on" : ""}`} onClick={toggleHelp} title={t(helpOpen ? "help.hide" : "help.show")} aria-label={t(helpOpen ? "help.hide" : "help.show")} aria-pressed={helpOpen}>
+                <Icon name="info" />
+              </button>
+            )}
           </div>
         )}
         {narrow && (
@@ -1266,7 +1303,7 @@ export function EditorView(p: Props) {
         </div>
       </section>
 
-      {sideBySide && (
+      {sideBySide && !noProps && (
         <div
           className="props-split"
           role="separator"
@@ -1285,7 +1322,7 @@ export function EditorView(p: Props) {
           onKeyDown={onSplitKey}
         />
       )}
-      <aside ref={propsRef} tabIndex={0} aria-label={t("props.label")} className={`props ${selected ? "" : "idle"} ${narrow && panelClosed ? "collapsed" : ""}`}>
+      <aside ref={propsRef} tabIndex={0} aria-label={t("props.label")} className={`props ${selected ? "" : "idle"} ${narrow && panelClosed ? "collapsed" : ""} ${noProps ? (selected ? "floating" : "help-closed") : ""}`}>
         {typing && (
           // 入力中だけ出す短い帯：書式などを開く（入力を終えてパネルを全部出す）／完了（入力を終えてパネルをたたむ）
           <div className="typing-bar">
@@ -1362,7 +1399,12 @@ export function EditorView(p: Props) {
           />
         ) : (
           <div className="props-body help">
-            <h3>{t("help.title")}</h3>
+            <div className="help-head">
+              <h3>{t("help.title")}</h3>
+              <button className="icon-btn" onClick={toggleHelp} title={t("help.hide")} aria-label={t("help.hide")}>
+                <Icon name="x" />
+              </button>
+            </div>
             <ul>
               <li>{t("help.text")}</li>
               <li>{t("help.editText")}</li>

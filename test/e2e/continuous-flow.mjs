@@ -9,6 +9,7 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -44,6 +45,7 @@ await page.setInputFiles(
   'input[type="file"][accept*="pdf"]',
   ["ja-libreoffice-writer.pdf", "en-standard14.pdf", "ja-subset-identity.pdf", "ja-vertical.pdf"].map((f) => join(root, "test", "fixtures", f)),
 );
+await toPages(page);
 await page.waitForFunction(() => document.querySelectorAll(".card").length === 4);
 await page.click('button[role="tab"]:has-text("編集")');
 await page.waitForSelector(".page-canvas");

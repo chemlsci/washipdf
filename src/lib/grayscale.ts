@@ -178,6 +178,108 @@ export async function grayscaleDocument(doc: PDFDocument): Promise<void> {
   }
   // 画像：縮小せずに灰色の JPEG へ（対応外の形式はそのまま）
   await compressImages(doc, { enabled: true, dpi: 100000, quality: 0.92, grayscale: true, force: true });
+  // 残った色（CMYK の JPEG・グラデーション・特色・パレットの画像など）：データは作り直さず、色空間を「灰色への換算」に替える
+  grayscaleColorSpaces(doc);
+}
+
+/**
+ * 色空間を、同じ数の値を受け取って灰色に換算する色空間（DeviceN＋計算式の関数）に替える。
+ * 画像のデータやグラデーションの定義はそのままで、表示するソフトが値を読んだあとに灰色に直す。
+ * JPEG を作り直さないので、CMYK の JPEG で起きる色の反転（復号のしかたの違い）も起きない。
+ * 色の名前は印刷の版の名前（Cyan など）と重ならないものにする（印刷機が版として扱わず、必ず換算を使うように）。
+ */
+const GRAY_FN: Record<3 | 4, string> = {
+  3: "{ 0.114 mul exch 0.587 mul add exch 0.299 mul add }",
+  4: "{ 4 1 roll 0.11 mul exch 0.59 mul add exch 0.3 mul add add 1 exch sub dup 0 lt { pop 0 } if }",
+};
+
+export function grayscaleColorSpaces(doc: PDFDocument): number {
+  const ctx = doc.context;
+  const wrappers = new Map<3 | 4, PDFArray>();
+  const wrapper = (n: 3 | 4): PDFArray => {
+    let w = wrappers.get(n);
+    if (!w) {
+      const fn = ctx.stream(GRAY_FN[n], { FunctionType: 4, Domain: Array(n).fill([0, 1]).flat(), Range: [0, 1] });
+      const names = ["WashiGrayA", "WashiGrayB", "WashiGrayC", "WashiGrayD"].slice(0, n).map((x) => PDFName.of(x));
+      w = ctx.obj([PDFName.of("DeviceN"), ctx.obj(names), PDFName.of("DeviceGray"), ctx.register(fn)]) as PDFArray;
+      wrappers.set(n, w);
+    }
+    return w;
+  };
+  /** 色の値の数（RGB 系なら 3、CMYK 系なら 4）。灰色や対応外なら null */
+  const comps = (cs: unknown): 3 | 4 | null => {
+    const o = ctx.lookup(cs as PDFRef);
+    if (o instanceof PDFName) {
+      const n = o.decodeText();
+      return n === "DeviceRGB" ? 3 : n === "DeviceCMYK" ? 4 : null;
+    }
+    if (o instanceof PDFArray && o.size()) {
+      const fam = ctx.lookup(o.get(0));
+      const name = fam instanceof PDFName ? fam.decodeText() : "";
+      if (name === "CalRGB") return 3;
+      if (name === "ICCBased") {
+        const icc = ctx.lookup(o.get(1));
+        const n = icc instanceof PDFStream ? icc.dict.lookup(PDFName.of("N")) : undefined;
+        const v = n instanceof PDFNumber ? n.asNumber() : 0;
+        return v === 3 ? 3 : v === 4 ? 4 : null;
+      }
+    }
+    return null;
+  };
+  /** 色空間を灰色に換算するものに替えた値。替えなくてよければ null */
+  const convert = (cs: unknown): unknown | null => {
+    const n = comps(cs);
+    if (n) return wrapper(n);
+    const o = ctx.lookup(cs as PDFRef);
+    if (!(o instanceof PDFArray) || o.size() < 2) return null;
+    const fam = ctx.lookup(o.get(0));
+    const name = fam instanceof PDFName ? fam.decodeText() : "";
+    // パレット（Indexed）は元の色空間を、特色（Separation・DeviceN）は代わりの色空間を替える
+    const at = name === "Indexed" ? 1 : name === "Separation" || name === "DeviceN" ? 2 : -1;
+    if (at < 0 || o.size() <= at) return null;
+    if (o.get(at) === wrappers.get(3) || o.get(at) === wrappers.get(4)) return null;
+    const inner = comps(o.get(at));
+    if (!inner) return null;
+    const arr = o.asArray().slice();
+    arr[at] = wrapper(inner);
+    return ctx.obj(arr);
+  };
+  let changed = 0;
+  const setCs = (dict: PDFDict, key: string) => {
+    const v = dict.get(PDFName.of(key));
+    if (!v) return;
+    const next = convert(v);
+    if (next === null) return;
+    dict.set(PDFName.of(key), next as PDFArray);
+    changed++;
+  };
+  for (const [, obj] of ctx.enumerateIndirectObjects()) {
+    const dict = obj instanceof PDFStream ? obj.dict : obj instanceof PDFDict ? obj : null;
+    if (!dict) continue;
+    const subtype = dict.lookup(PDFName.of("Subtype"));
+    const isImage = subtype === PDFName.of("Image");
+    const isShading = dict.has(PDFName.of("ShadingType"));
+    // 画像は、JPEG・JPEG 2000 には使わない（表示するソフトによって、換算の前の値の向きが違い、写真が消えたり反転したりする。
+    // CMYK の JPEG は compressImages が pdf.js で描いたとおりの灰色に作り直す）
+    const filter = isImage ? String(dict.lookup(PDFName.of("Filter")) ?? "") : "";
+    const codecImage = /DCT|JPX/.test(filter);
+    if ((isImage && !dict.lookup(PDFName.of("ImageMask")) && !codecImage) || isShading) setCs(dict, "ColorSpace");
+    if (isImage && !codecImage) setCs(dict, "CS");
+    // 名前の付いた色空間（リソースの /ColorSpace）：特色やパレットを換算に
+    const res = dict.lookup(PDFName.of("ColorSpace"));
+    if (!isImage && !isShading && res instanceof PDFDict) for (const [k] of res.entries()) setCs(res, k.decodeText());
+    // ページ・部品のリソースに直に書かれたグラデーション（/Shading）とパターンの中のグラデーション
+    const sh = dict.lookup(PDFName.of("Shading"));
+    if (sh instanceof PDFDict) {
+      for (const [, v] of sh.entries()) {
+        const s = ctx.lookup(v);
+        const d = s instanceof PDFStream ? s.dict : s instanceof PDFDict ? s : null;
+        if (d && v instanceof PDFDict) setCs(d, "ColorSpace");
+      }
+      if (sh.has(PDFName.of("ShadingType"))) setCs(sh, "ColorSpace");
+    }
+  }
+  return changed;
 }
 
 export { PDFStream };

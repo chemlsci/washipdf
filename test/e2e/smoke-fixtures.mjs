@@ -3,6 +3,7 @@
 import { readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -37,7 +38,7 @@ for (const f of readdirSync(fixtures).filter((x) => x.endsWith(".pdf")).sort()) 
       await pw.press("Enter");
     }
   }
-  await page.waitForSelector(".card", { timeout: 30000 });
+  await toPages(page, { timeout: 30000 });
   await page.click('button[role="tab"]:has-text("編集")');
   await page.waitForFunction(() => !document.querySelector(".page-loading"), null, { timeout: 30000 });
   await page.click('button.tool:has-text("既存文字")');

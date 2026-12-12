@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -58,6 +59,7 @@ const fail = async (msg) => {
 await page.goto("file://" + html);
 await page.waitForSelector(".dropzone", { timeout: 30000 });
 await page.setInputFiles('input[type="file"][accept*="pdf"]', [a]);
+await toPages(page);
 await page.waitForFunction(() => document.querySelectorAll(".card").length === 5, null, { timeout: 30000 });
 await page.click('button[role="tab"]:has-text("ツール")');
 await page.click('.tool-card[data-tool="compare"]');
@@ -121,6 +123,7 @@ if (!/2 \/ 6$/.test((await cmp.locator(".compare-head b").innerText()).trim())) 
 // 挿入した報告のページを見る（ページ整理の画面）
 await page.keyboard.press("Escape");
 await page.click('button[role="tab"]:has-text("ページ整理")');
+await toPages(page);
 await page.waitForFunction(() => document.querySelectorAll(".card").length === 8, null, { timeout: 30000 });
 await page.waitForTimeout(1500);
 await page.screenshot({ path: join(outDir, "compare-report.png") });

@@ -74,14 +74,16 @@ async function limited<T>(fn: () => Promise<T>): Promise<T> {
 
 /** サムネイル（dataURL）を取得。回転ごとにキャッシュする。 */
 export function getThumbnail(doc: SourceDoc, index: number, rotation: number, targetWidth = 180): Promise<string> {
-  const key = `${doc.id}:${index}:${rotation}:${targetWidth}`;
+  // 画面の倍率が変わったら（別の画面へ移したときなど）、その倍率で描き直す
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const key = `${doc.id}:${index}:${rotation}:${targetWidth}:${dpr}`;
   let p = thumbCache.get(key);
   if (!p) {
     p = limited(async () => {
       const page = await doc.pdf.getPage(index + 1);
       const vp1 = page.getViewport({ scale: 1, rotation });
       // 高 DPR の端末でも 2 倍までにする（サムネイルは縮小表示なので十分。描画と toDataURL が軽くなる）
-      const scale = (targetWidth / Math.max(vp1.width, vp1.height)) * Math.min(window.devicePixelRatio || 1, 2);
+      const scale = (targetWidth / Math.max(vp1.width, vp1.height)) * dpr;
       const c = document.createElement("canvas");
       await renderToCanvas(c, doc, index, scale, rotation);
       return c.toDataURL("image/jpeg", 0.85);

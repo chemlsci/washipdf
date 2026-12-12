@@ -13,9 +13,9 @@ export interface AttachmentItem {
 
 const text = (o: PDFObject | undefined): string => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : "");
 
-/** PDF に入っている添付ファイルを列挙する */
-export function readAttachments(doc: PDFDocument): Omit<AttachmentItem, "id" | "srcId">[] {
-  const out: Omit<AttachmentItem, "id" | "srcId">[] = [];
+/** PDF に入っている添付ファイルを列挙する（key は名前の一覧での見出し。ポートフォリオではフォルダーの番号が付く） */
+export function readAttachments(doc: PDFDocument): (Omit<AttachmentItem, "id" | "srcId"> & { key?: string })[] {
+  const out: (Omit<AttachmentItem, "id" | "srcId"> & { key?: string })[] = [];
   const names = doc.catalog.lookup(PDFName.of("Names"));
   if (!(names instanceof PDFDict)) return out;
   const root = names.lookup(PDFName.of("EmbeddedFiles"));
@@ -48,7 +48,7 @@ export function readAttachments(doc: PDFDocument): Omit<AttachmentItem, "id" | "
       }
       const subtype = stream.dict.lookup(PDFName.of("Subtype"));
       const name = text(spec.lookup(PDFName.of("UF"))) || text(spec.lookup(PDFName.of("F"))) || text(doc.context.lookup(arr.get(i))) || `file${out.length + 1}`;
-      out.push({ name, bytes, mime: subtype instanceof PDFName ? subtype.decodeText() : "application/octet-stream", description: text(spec.lookup(PDFName.of("Desc"))) });
+      out.push({ name, bytes, mime: subtype instanceof PDFName ? subtype.decodeText() : "application/octet-stream", description: text(spec.lookup(PDFName.of("Desc"))), key: text(doc.context.lookup(arr.get(i))) });
     }
   };
   walk(root, 0);

@@ -20,6 +20,8 @@ import type { RedactCheck } from "@/lib/redactCheck";
 import type { SecuritySettings } from "@/lib/security";
 import type { CompressSettings, CompressStats } from "@/lib/compress";
 import { type AttachmentItem, readAttachments } from "@/lib/attachments";
+import { isPortfolio, type PortfolioEntry, readPortfolio } from "@/lib/portfolio";
+import { PortfolioDialog } from "./tools/PortfolioDialog";
 import { imposePdf, type ImposeOptions } from "@/lib/impose";
 import { getLibDoc } from "@/lib/libDoc";
 import { type OutlineItem, readOutlines } from "@/lib/outlines";
@@ -123,7 +125,7 @@ function describeStep(a: Doc, b: Doc, t: ReturnType<typeof useT>): string {
   return a.settings !== b.settings ? t("history.settings") : t("history.change");
 }
 
-type DialogId = ToolId | "about" | "changes" | "saveName" | "shortcuts" | null;
+type DialogId = ToolId | "about" | "changes" | "saveName" | "shortcuts" | "portfolio" | null;
 
 const IMAGE_RE = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
 
@@ -143,6 +145,8 @@ function Studio({ embedFont }: { embedFont?: BuildOptions["embedFont"] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: "error" | "info"; text: string; ms?: number } | null>(null);
   const [dialog, setDialog] = useState<DialogId>(null);
+  /** 開いたポートフォリオ（複数のファイルをまとめた PDF）の中身 */
+  const [portfolio, setPortfolio] = useState<{ srcId: string; name: string; entries: PortfolioEntry[] } | null>(null);
   /** 読み込み中の PDF がパスワードを要求したときの入力待ち */
   const [pwPrompt, setPwPrompt] = useState<{ name: string; retry: boolean; resolve: (pw: string | null) => void } | null>(null);
   const askPassword = useCallback<AskPassword>((name, retry) => new Promise((resolve) => setPwPrompt({ name, retry, resolve })), []);
@@ -269,6 +273,14 @@ function Studio({ embedFont }: { embedFont?: BuildOptions["embedFont"] }) {
         }
         return;
       }
+      // 開いただけ・保存した直後など、保存していない変更が無いときは下書きを残さない（次に開いたとき、復元を尋ねないように）
+      if (!leaveGuard.current.needed) {
+        if (draftedState.current) {
+          draftedState.current = null;
+          void clearDraft();
+        }
+        return;
+      }
       const gen = docGen.current;
       const snapshot = stateRef.current;
       void saveDraft({ ...d, sources, images }).then((status) => {
@@ -315,7 +327,8 @@ function Studio({ embedFont }: { embedFont?: BuildOptions["embedFont"] }) {
 
   // 保存していない編集があり、下書きにも残っていないときは、閉じる・読み込み直す前にブラウザーに確かめさせる
   const leaveGuard = useRef({ needed: false, skip: false });
-  leaveGuard.current.needed = pages.length > 0 && (hist.canUndo || restoredUnsaved.current) && hist.state !== savedState.current;
+  // 開いたときのままなら要らない。一度でも保存したあとは、保存した状態と違えば（開いたときの状態まで元に戻した場合も）要る
+  leaveGuard.current.needed = pages.length > 0 && (hist.canUndo || restoredUnsaved.current || savedState.current !== null) && hist.state !== savedState.current;
   useEffect(() => {
     const onLeave = (e: BeforeUnloadEvent) => {
       const g = leaveGuard.current;
@@ -446,6 +459,11 @@ function Studio({ embedFont }: { embedFont?: BuildOptions["embedFont"] }) {
             return [...prev.slice(0, at), ...added, ...prev.slice(at)];
           });
           setCurrentId((c) => c ?? added[0].id);
+          // 何も開いていない画面から開いたときは、ページの一覧ではなく 1 ページ目を開く
+          if (!pages.length) {
+            setCurrentId(added[0].id);
+            setMode("edit");
+          }
           // 最初の編集で固まらないよう、既定フォントと pdf-lib の読み込みを暇なときに済ませる
           warmFonts([defaultFont("sans"), defaultFont("serif")]);
           for (const doc of loadedDocs) setTimeout(() => void getLibDoc(doc).catch(() => undefined), 1200);
@@ -459,7 +477,17 @@ function Studio({ embedFont }: { embedFont?: BuildOptions["embedFont"] }) {
               const lib = await getLibDoc(doc);
               const ids = added.filter((p) => p.srcId === doc.id).map((p) => p.id);
               const outline = readOutlines(lib, ids);
-              const atts = readAttachments(lib).map((a) => ({ ...a, id: uid("att"), srcId: doc.id }));
+              // ポートフォリオ：中身はページではなく添付ファイルとして入っている。添付として引き継がず、中身の一覧を出して選んでもらう
+              if (isPortfolio(lib)) {
+                const entries = readPortfolio(lib) ?? [];
+                if (outline.length) hist.update((d) => ({ ...d, settings: { ...d.settings, outline: [...d.settings.outline, ...outline] } }), false);
+                if (entries.length) {
+                  setPortfolio({ srcId: doc.id, name: doc.name, entries });
+                  setDialog("portfolio");
+                }
+                continue;
+              }
+              const atts = readAttachments(lib).map(({ key: _key, ...a }) => ({ ...a, id: uid("att"), srcId: doc.id }));
               if (outline.length || atts.length) hist.update((d) => ({ ...d, settings: { ...d.settings, outline: [...d.settings.outline, ...outline], attachments: [...d.settings.attachments, ...atts] } }), false);
             } catch {
               /* 読めなくても本体の読み込みは成功している */
@@ -644,7 +672,15 @@ function Studio({ embedFont }: { embedFont?: BuildOptions["embedFont"] }) {
           else done = r;
         } else downloadBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), filename);
         // 保存（ダウンロード・ファイルへの書き込み）として文書全体を渡せた。共有・印刷・一部のページの取り出しは数えない
-        if (verify && subset === snapshot.pages) savedState.current = snapshot;
+        if (verify && subset === snapshot.pages) {
+          savedState.current = snapshot;
+          // すべてを保存した：残っている下書きは要らない（編集を続ければ、また自動保存される）。
+          // 保存の確かめは後ろで走るので、そのあいだに編集や「元に戻す」で変わっていたら消さない（その状態の下書きを残す）
+          if (draftedState.current && stateRef.current === snapshot) {
+            draftedState.current = null;
+            void clearDraft();
+          }
+        }
         const cs = compressStats.current;
         const rc = redactCheck.current;
         // 知らせ：圧縮の結果・保存先・墨消しの確認結果。警告や未確認があれば、そちらを優先して出す
@@ -1298,6 +1334,24 @@ function Studio({ embedFont }: { embedFont?: BuildOptions["embedFont"] }) {
     info(t(r.mode === "redact" ? "find.doneRedact" : "find.doneReplace", { n: r.count }));
   };
 
+  /** 左の道具の列とページの一覧を、たたんでいるか（広い画面だけ。開け閉めは覚えておく） */
+  const [sideHidden, setSideHidden] = useState(() => {
+    try {
+      return localStorage.getItem("washi-pdf.side") === "hidden";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSide = () =>
+    setSideHidden((v) => {
+      try {
+        localStorage.setItem("washi-pdf.side", v ? "shown" : "hidden");
+      } catch {
+        /* 覚えられなくても動く */
+      }
+      return !v;
+    });
+
   /** 編集画面を開く。ページ整理で選んでいるページがあれば、その最後のページを開く */
   const openEditor = (id?: string) => {
     if (!pages.length) return;
@@ -1313,8 +1367,13 @@ function Studio({ embedFont }: { embedFont?: BuildOptions["embedFont"] }) {
   };
 
   return (
-    <div className="app">
+    <div className={`app ${sideHidden && pages.length ? "side-hidden" : ""}`}>
       <header className="topbar">
+        {pages.length > 0 && (
+          <button className={`icon-btn side-toggle ${sideHidden ? "" : "on"}`} onClick={toggleSide} title={t(sideHidden ? "side.show" : "side.hide")} aria-label={t(sideHidden ? "side.show" : "side.hide")} aria-pressed={!sideHidden}>
+            <Icon name="sidebar" />
+          </button>
+        )}
         <div className="brand" title={t("app.name")}>
           <Logo size={32} className="brand-mark" />
           <Wordmark className="brand-name" />
@@ -1568,6 +1627,22 @@ function Studio({ embedFont }: { embedFont?: BuildOptions["embedFont"] }) {
       {dialog === "nup" && <ImposeDialog pageCount={pages.length} onRun={(o) => void runImpose(o)} onClose={() => setDialog(null)} />}
       {dialog === "outline" && <OutlineDialog outline={settings.outline} pages={pages} onApply={updateOutline} onClose={() => setDialog(null)} />}
       {dialog === "wareki" && <WarekiDialog pages={pages} sources={sources} onApply={applyWareki} onClose={() => setDialog(null)} />}
+      {dialog === "portfolio" && portfolio && (
+        <PortfolioDialog
+          name={portfolio.name}
+          entries={portfolio.entries}
+          onOpen={(picked) => {
+            // 表紙のページだけで、まだ何も書き換えていなければ、表紙は外して、選んだ PDF に置き換える
+            const coverOnly = pages.length > 0 && pages.every((p) => p.srcId === portfolio.srcId && !p.objects.length && !p.crop && !p.scaleTo);
+            const files = picked.map((e) => new File([e.bytes as BlobPart], e.name.replace(/[\\/]/g, "_"), { type: "application/pdf" }));
+            const cover = portfolio.srcId;
+            void addPdfs(files).then(() => {
+              if (coverOnly) updatePages((prev) => prev.filter((p) => p.srcId !== cover));
+            });
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === "attachments" && <AttachmentsDialog attachments={settings.attachments} sources={sources} onApply={updateAttachments} onClose={() => setDialog(null)} />}
       {dialog === "compare" && <CompareDialog currentName={baseName} buildCurrent={buildCurrent} askPassword={askPassword} onInsert={(f) => addFiles([f], pages.length)} onClose={() => setDialog(null)} />}
       {dialog === "compress" && <CompressDialog compress={settings.compress} sourceBytes={sourceSize} estimate={estimateCompress} previewPage={previewCompress} pageCount={pages.length} onApply={updateCompress} onClose={() => setDialog(null)} />}

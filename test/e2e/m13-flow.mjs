@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -42,6 +43,7 @@ const fail = (msg) => {
 await page.goto("file://" + html);
 await page.waitForSelector(".dropzone", { timeout: 30000 });
 await page.setInputFiles('input[type="file"][accept*="pdf"]', [join(root, "test", "fixtures", "ja-subset-identity.pdf"), join(root, "test", "fixtures", "en-standard14.pdf")]);
+await toPages(page);
 await page.waitForFunction(() => document.querySelectorAll(".card").length === 2, null, { timeout: 30000 });
 await page.click('button[role="tab"]:has-text("ツール")');
 

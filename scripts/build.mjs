@@ -184,7 +184,9 @@ ${pwa ? `<script>${swReg}</script>` : ""}
  */
 function commitInfo() {
   try {
-    return execSync("git log -1 --abbrev=7 --format=%h,%cI", { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    // 日時は秒の数で受け取り、UTC の ISO 形式に直す（%cI の書き方は git の版で変わり、「+00:00」と「Z」で組み立て結果が違ってしまう）
+    const [hash, sec] = execSync("git log -1 --abbrev=7 --format=%h,%ct", { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim().split(",");
+    return `${hash},${new Date(Number(sec) * 1000).toISOString().replace(".000Z", "Z")}`;
   } catch {
     return "";
   }

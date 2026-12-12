@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -39,7 +40,7 @@ const fail = async (msg) => {
 await page.goto("file://" + html);
 await page.waitForSelector(".dropzone");
 await page.setInputFiles('input[type="file"][accept*="pdf"]', join(root, "test", "fixtures", "ja-pii-libreoffice.pdf"));
-await page.waitForSelector(".card");
+await toPages(page);
 await page.click('button[role="tab"]:has-text("ツール")');
 await page.fill(".tool-search input", "検索と置換");
 await page.click('.tool-card[data-tool="find"]');

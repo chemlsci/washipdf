@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -73,6 +74,7 @@ const draw = async (x, y) => {
 await page.goto("file://" + html);
 await page.waitForSelector(".dropzone");
 await page.setInputFiles('input[type="file"][accept*="pdf"]', ["ja-libreoffice-writer.pdf", "en-standard14.pdf"].map((f) => join(root, "test", "fixtures", f)));
+await toPages(page);
 await page.waitForFunction(() => document.querySelectorAll(".card").length === 2);
 await page.click('button[role="tab"]:has-text("編集")');
 await page.waitForSelector(".page-canvas");
@@ -95,6 +97,7 @@ await page.goto("file://" + html);
 await page.waitForSelector(".dropzone");
 if (await page.$('button:has-text("破棄する")')) await page.click('button:has-text("破棄する")');
 await page.setInputFiles('input[type="file"][accept*="pdf"]', join(outDir, "links.pdf"));
+await toPages(page);
 await page.waitForFunction(() => document.querySelectorAll(".card").length === 2);
 await page.click('button[role="tab"]:has-text("編集")');
 await page.waitForSelector(".page-canvas");

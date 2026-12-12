@@ -36,6 +36,7 @@ import { compressImages, type CompressStats } from "./compress";
 import { optimizeStreams, stripAuxiliary } from "./optimize";
 import { shrinkFonts } from "./fontShrink";
 import { grayscaleDocument } from "./grayscale";
+import { rasterizePages } from "./rasterize";
 import { writeOutlines } from "./outlines";
 import { encryptDocument } from "./security";
 import { embedSubsetFont, finishSubsetFonts } from "./pdfFont";
@@ -387,7 +388,10 @@ export async function buildPdf(
   for (const s of scaledPages) scaleAnnotations(out, s.page, s.ux, s.uy);
   if (settings.outline?.length) writeOutlines(out, settings.outline, (id) => pages.findIndex((p) => p.id === id));
   if (settings.attachments?.length) await writeAttachments(out, settings.attachments);
-  const compressStats = settings.compress?.enabled ? await compressImages(out, settings.compress) : null;
+  // 圧縮で「ページを画像にする」を選んだときは、ほかの仕上げ（グレースケールも含めて）を済ませた見た目を、ページごと 1 枚の画像にする
+  const rasterize = !!(settings.compress?.enabled && settings.compress.rasterize);
+  // 文書をグレースケールにするときは、圧縮で作り直す画像も灰色にする（積層の色の付いた文字の層など、あとから灰色にできないものがあるため）
+  const compressStats = settings.compress?.enabled && !rasterize ? await compressImages(out, { ...settings.compress, grayscale: settings.compress.grayscale || !!settings.grayscale }) : null;
   if (settings.grayscale) await grayscaleDocument(out);
   // 文書情報：最初のページの元の文書から引き継ぎ（タイトル・作成者など）、文書情報の画面で入れた値で上書きする
   const firstSrc = pages.find((p) => p.srcId)?.srcId;
@@ -406,6 +410,9 @@ export async function buildPdf(
   }
   applyMeta(out, settings.meta);
   await finishSubsetFonts(out, fonts.values());
+  // ページを画像にするのは、書き込んだ文字のフォントを仕上げたあと（先に描くと、まだ埋め込んでいない字が欠ける）
+  if (rasterize)
+    await rasterizePages(out, { dpi: settings.compress.rasterDpi ?? 150, quality: settings.compress.rasterQuality ?? 0.8, grayscale: !!settings.grayscale || settings.compress.grayscale });
   // 墨消しの取りこぼし：ページ内容以外は暗号化の前に調べる
   const words = redactedWords(removedTexts);
   // ページ番号のラベルとレイヤーの名前に残った語は、ここで取り除く（画面では直せないため）

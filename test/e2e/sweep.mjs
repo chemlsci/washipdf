@@ -4,6 +4,7 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -72,7 +73,7 @@ await page.goto("file://" + html);
 await page.waitForSelector(".dropzone", { timeout: 30000 });
 await snap("start");
 await page.setInputFiles('input[type="file"][accept*="pdf"]', [join(fixtures, "ja-vertical.pdf"), join(fixtures, "vector.pdf"), join(fixtures, "ja-libreoffice-writer.pdf")]);
-await page.waitForSelector(".card", { timeout: 30000 });
+await toPages(page, { timeout: 30000 });
 await page.waitForTimeout(500);
 await snap("organize");
 

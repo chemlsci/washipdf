@@ -3,6 +3,7 @@
 //   node test/e2e/profile-mobile.mjs [--html dist/washi-pdf-dev.html] [--rate 4]
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -81,7 +82,7 @@ if (await page.$('button:has-text("破棄する")')) await page.click('button:ha
 
 await step("読み込み（3 ファイル・7 ページ）", async () => {
   await page.setInputFiles('input[type="file"][accept*="pdf"]', [join(fixtures, "ja-libreoffice-writer.pdf"), join(fixtures, "ja-subset-identity.pdf"), join(fixtures, "vector.pdf"), join(fixtures, "forms.pdf"), join(fixtures, "images.pdf"), join(fixtures, "en-standard14.pdf"), join(fixtures, "ja-vertical.pdf")]);
-  await page.waitForSelector(".card", { timeout: 60000 });
+  await toPages(page, { timeout: 60000 });
   await page.waitForFunction(() => document.querySelectorAll(".card img").length >= 4, null, { timeout: 60000 });
 });
 await step("カードを 3 回タップ（選択の切り替え）", async () => {
@@ -139,7 +140,7 @@ await step("前のページへ 2 回", async () => {
 });
 await step("ページ整理に戻る", async () => {
   await page.click('button[role="tab"]:has-text("ページ整理")');
-  await page.waitForSelector(".card");
+  await toPages(page);
   await page.waitForTimeout(300);
 });
 

@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PDFDocument, PDFName, PDFNumber } from "pdf-lib";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -56,7 +57,7 @@ pg.on("console", (m) => {
 await pg.goto("file://" + html);
 await pg.waitForSelector(".dropzone", { timeout: 30000 });
 await pg.setInputFiles('input[type="file"][accept*="pdf"]', srcFile);
-await pg.waitForSelector(".card", { timeout: 30000 });
+await toPages(pg, { timeout: 30000 });
 await pg.click('button[role="tab"]:has-text("ツール")');
 await pg.click('.tool-card[data-tool="compress"]');
 const dlg = pg.locator('.modal[aria-label="圧縮"]');
@@ -76,7 +77,14 @@ console.log("toast:", toast);
 // 白黒 2 値化：選ぶとプレビューが出て、拡大して確かめられる。保存すると画像が 1 ビットになる
 await pg.click('.tool-card[data-tool="compress"]');
 await dlg.waitFor();
-await dlg.locator('label:has-text("白黒 2 値") input').check();
+// 圧縮のしかたごとに、保存したときの大きさの見積もりが並ぶ
+await pg.waitForFunction(() => [...document.querySelectorAll(".modal .compress-mode-size")].length === 6 && [...document.querySelectorAll(".modal .compress-mode-size")].every((e) => /KB|MB/.test(e.textContent ?? "")), null, { timeout: 120000 });
+const sizes = await dlg.locator(".compress-mode").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-mode")}=${e.querySelector(".compress-mode-size")?.textContent}`));
+console.log("見積もり:", sizes.join(" / "));
+// 見た目を変えないしかたでも、プレビューが出る
+await dlg.locator('.compress-mode[data-mode="keep"] input').check();
+await pg.waitForFunction(() => (document.querySelector(".modal .preview-canvas:not(.busy) canvas")?.width ?? 0) > 100, null, { timeout: 60000 });
+await dlg.locator('.compress-mode[data-mode="bilevel"] input').check();
 await pg.waitForFunction(() => (document.querySelector(".modal .preview-canvas:not(.busy) canvas")?.width ?? 0) > 100, null, { timeout: 60000 });
 await dlg.locator(".preview-zoom").click();
 await pg.waitForFunction(() => !!document.querySelector(".modal .preview-canvas.zoomed:not(.busy) canvas"), null, { timeout: 60000 });
@@ -85,7 +93,28 @@ await dlg.locator('button.btn.primary:has-text("適用")').click();
 const [download2] = await Promise.all([pg.waitForEvent("download"), pg.click('button.btn.primary:has-text("保存")')]);
 const saved2 = join(outDir, "compressed-bw.pdf");
 await download2.saveAs(saved2);
+// ページを画像にする：文字（フォント）がなくなり、1 ページ 1 枚の画像になる
+await pg.click('.tool-card[data-tool="compress"]');
+await dlg.waitFor();
+await dlg.locator('.compress-mode[data-mode="raster"] input').check();
+await dlg.locator('button.btn.primary:has-text("適用")').click();
+const [download3] = await Promise.all([pg.waitForEvent("download"), pg.click('button.btn.primary:has-text("保存")')]);
+const saved3 = join(outDir, "compressed-raster.pdf");
+await download3.saveAs(saved3);
 await browser.close();
+{
+  const lib3 = await PDFDocument.load(readFileSync(saved3));
+  for (const page of lib3.getPages()) {
+    const res = page.node.Resources();
+    const xo = res.lookup(PDFName.of("XObject"));
+    const n = xo ? xo.entries().length : 0;
+    if (res.has(PDFName.of("Font")) || n !== 1) {
+      console.error("ページが 1 枚の画像になっていません", n);
+      process.exit(1);
+    }
+  }
+  console.log("raster pages:", lib3.getPageCount(), "size:", readFileSync(saved3).length);
+}
 {
   const lib2 = await PDFDocument.load(readFileSync(saved2));
   const x2 = lib2.getPage(0).node.Resources().lookup(PDFName.of("XObject"));

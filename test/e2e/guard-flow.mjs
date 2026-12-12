@@ -2,6 +2,7 @@
 //   node test/e2e/guard-flow.mjs
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -83,7 +84,7 @@ if (dialogs.length !== m) fail("アプリの中の移動で尋ねてしまいま
 
 // アプリは普通に動く
 await page.setInputFiles('input[type="file"][accept*="pdf"]', [join(root, "test", "fixtures", "en-standard14.pdf")]);
-await page.waitForSelector(".card", { timeout: 30000 });
+await toPages(page, { timeout: 30000 });
 await browser.close();
 if (network.length) fail(`外部への通信が発生しました: ${network}`);
 if (errors.length) fail(`ブラウザのエラー: ${errors}`);

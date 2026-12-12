@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -50,7 +51,7 @@ async function open(files, init) {
   await page.waitForSelector(".dropzone", { timeout: 30000 });
   if (await page.$('button:has-text("破棄する")')) await page.click('button:has-text("破棄する")');
   await page.setInputFiles('input[type="file"][accept*="pdf"]', files.map((f) => join(root, "test", "fixtures", f)));
-  await page.waitForSelector(".card", { timeout: 30000 });
+  await toPages(page, { timeout: 30000 });
   return { context, page };
 }
 const openTool = async (page, name) => {
@@ -84,7 +85,7 @@ const saveByButton = async (page, file) => {
   if (await page.$('button:has-text("破棄する")')) await page.click('button:has-text("破棄する")');
   await page.screenshot({ path: join(outDir, "start.png") });
   await page.click('.empty-alt button:has-text("白紙から始める")');
-  await page.waitForSelector(".card");
+  await toPages(page);
   const blank = await textOf(await saveByButton(page, "start-blank.pdf"));
   if (blank.pages !== 1) await fail("白紙から始めた文書が 1 ページになっていない");
   // 閉じて、画像から
@@ -98,6 +99,7 @@ const saveByButton = async (page, file) => {
   ]);
   await page.waitForSelector(".modal");
   await page.click(".modal-foot .btn.primary");
+  await toPages(page);
   await page.waitForFunction(() => document.querySelectorAll(".card").length === 2, null, { timeout: 30000 });
   const imgs = await textOf(await saveByButton(page, "start-images.pdf"));
   if (imgs.pages !== 2) await fail("画像から始めた文書が 2 ページになっていない");
@@ -290,7 +292,7 @@ const saveByButton = async (page, file) => {
     } catch {}
   }, bytes);
   await page.goto("file://" + html);
-  await page.waitForSelector(".card", { timeout: 30000 });
+  await toPages(page, { timeout: 30000 });
   await page.click(".menu-caret");
   await page.click('.menu-pop button[data-menu="overwrite"]');
   // 上書きの前に、アプリの確認（ファイル名つき）が出る

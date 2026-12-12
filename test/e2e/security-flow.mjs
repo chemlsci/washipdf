@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PDFDocument, PDFName, PDFNumber } from "pdf-lib";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -47,7 +48,7 @@ await dlg.locator(".note.error").waitFor({ timeout: 10000 });
 await page.screenshot({ path: join(outDir, "security-01-retry.png") });
 await dlg.locator('input[type="password"]').fill("user");
 await dlg.locator('input[type="password"]').press("Enter");
-await page.waitForSelector(".card", { timeout: 30000 });
+await toPages(page, { timeout: 30000 });
 const toast = await page.locator(".toast").first().innerText().catch(() => "");
 console.log("toast:", toast.replace(/\n/g, " "));
 

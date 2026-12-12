@@ -6,6 +6,7 @@
 //   node test/e2e/save-fallback-flow.mjs
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -51,7 +52,7 @@ await page.addInitScript(() => {
 await page.goto("file://" + html);
 await page.waitForSelector(".dropzone", { timeout: 30000 });
 await page.setInputFiles('input[type="file"][accept*="pdf"]', join(root, "test", "fixtures", "ja-subset-identity.pdf"));
-await page.waitForSelector(".card", { timeout: 30000 });
+await toPages(page, { timeout: 30000 });
 
 // 1. 名前を付けて保存 → 書けない → ダウンロードに切り替わる
 await page.click(".split-btn .menu-caret");

@@ -6,6 +6,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = process.cwd();
@@ -133,7 +134,7 @@ for (const lang of langs) {
       await page.waitForSelector(".dropzone");
       await check("start");
       await page.setInputFiles('input[type="file"][accept*="pdf"]', [root + "/test/fixtures/ja-subset-identity.pdf", root + "/test/fixtures/forms.pdf", root + "/test/fixtures/images.pdf"]);
-      await page.waitForSelector(".card"); await page.waitForTimeout(500);
+      await toPages(page); await page.waitForTimeout(500);
       await check("organize");
       await page.locator(".card").first().click();
       await check("organize-selected");

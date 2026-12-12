@@ -5,6 +5,7 @@
 //   node test/e2e/saveas-picker-flow.mjs
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -37,7 +38,7 @@ for (const [label, mock, expectDialog] of [
   await page.goto("file://" + html);
   await page.waitForSelector(".dropzone", { timeout: 30000 });
   await page.setInputFiles('input[type="file"][accept*="pdf"]', join(root, "test", "fixtures", "ja-subset-identity.pdf"));
-  await page.waitForSelector(".card", { timeout: 30000 });
+  await toPages(page, { timeout: 30000 });
   await page.click(".split-btn .menu-caret");
   await page.click('.menu-pop button:has-text("名前を付けて保存")');
   if (expectDialog) {

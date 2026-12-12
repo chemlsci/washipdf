@@ -4,6 +4,7 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 const { chromium } = createRequire(join(process.cwd(), "package.json"))("playwright");
 const html = "file://" + join(process.cwd(), "dist", "washi-pdf.html");
 const pdfA = [...readFileSync(join(process.cwd(), "test", "fixtures", "ja-subset-identity.pdf"))];
@@ -40,7 +41,7 @@ async function launch(bytes, name, lastModified) {
 const state = async ({ p }) => {
   if (p.isClosed()) return "closed";
   try {
-    await p.waitForSelector(".card", { timeout: 8000 });
+    await toPages(p, { timeout: 8000 });
     return (await p.evaluate(() => !!window.__closeTried)) ? "tried-close-then-opened" : "opened";
   } catch {
     return p.isClosed() ? "closed" : "blank";

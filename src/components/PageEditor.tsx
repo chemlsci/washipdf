@@ -1,4 +1,5 @@
 import type { Record as HistRecord } from "@/lib/useHistory";
+import { useDpr } from "@/lib/useDpr";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { colorPick } from "@/lib/colorPick";
 import { cssSpaceEm, type PreviewFont, previewFontFor, toPreviewText } from "@/lib/previewFont";
@@ -1319,11 +1320,11 @@ export function PageEditor(props: Props) {
 function usePageCanvas(canvasRef: React.RefObject<HTMLCanvasElement | null>, source: SourceDoc | undefined, page: PageItem, zoom: number, enabled: boolean, setRendering: (v: boolean) => void) {
   const W = page.width;
   const H = page.height;
+  const dpr = useDpr();
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !enabled) return;
     const signal = { cancelled: false };
-    const dpr = window.devicePixelRatio || 1;
     const t = setTimeout(async () => {
       if (!source) {
         // 白紙のページも、canvas の上限に収める
@@ -1347,7 +1348,7 @@ function usePageCanvas(canvasRef: React.RefObject<HTMLCanvasElement | null>, sou
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, page.srcIndex, page.baseRotation, zoom, W, H, enabled]);
+  }, [source, page.srcIndex, page.baseRotation, zoom, W, H, enabled, dpr]);
 }
 
 const noop = () => {};

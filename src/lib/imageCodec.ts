@@ -1,6 +1,6 @@
 /**
  * 画像 XObject を 8bit の RGB／グレー（または JPEG のバイト列そのもの）に復号する。
- * 対応：Flate／LZW／ASCII 系（PNG・TIFF 予測子付き）、DCTDecode（JPEG、RGB／グレーのみ）、
+ * 対応：Flate／LZW／ASCII 系（PNG・TIFF 予測子付き）、DCTDecode（JPEG、RGB／グレーのみ。前に ASCII85・Flate などが重なったものも）、
  *       DeviceRGB／DeviceGray／DeviceCMYK／ICCBased／Indexed／CalRGB／CalGray、1〜16 bpc、SMask（グレー）。
  * 対応外（JPX・CCITT・JBIG2・ステンシルマスク・/Mask 付き・CMYK JPEG）は null を返し、呼び出し側が触らない。
  */
@@ -215,6 +215,16 @@ function toRgbOrGray(samples: Uint16Array, width: number, height: number, cs: Co
   return { kind: "rgb", data: out };
 }
 
+/** 透明度の付いていない CMYK の JPEG か（decodeImageXObject は扱わない。pdfjsImage.ts で pdf.js に描かせて取り出す） */
+export function isCmykJpeg(doc: PDFDocument, stream: PDFStream): boolean {
+  const d = stream.dict;
+  const filters = filterNames(d, doc);
+  const last = filters[filters.length - 1];
+  if (last !== "DCTDecode" && last !== "DCT") return false;
+  if (d.has(PDFName.of("SMask")) || d.has(PDFName.of("Mask"))) return false;
+  return resolveColorSpace(d.get(PDFName.of("ColorSpace")) ?? d.get(PDFName.of("CS")), doc)?.kind === "cmyk";
+}
+
 /** 画像 XObject を復号する。対応外なら null */
 export function decodeImageXObject(doc: PDFDocument, stream: PDFStream): DecodedImage | null {
   if (!(stream instanceof PDFRawStream)) return null;
@@ -245,8 +255,25 @@ export function decodeImageXObject(doc: PDFDocument, stream: PDFStream): Decoded
   const bytes = stream.contents.length + smaskBytes;
 
   if (filters.includes("DCTDecode") || filters.includes("DCT")) {
-    if (filters.length !== 1 || cs.kind === "cmyk" || cs.kind === "indexed") return null;
-    return { width, height, kind: "jpeg", data: stream.contents, smask, bytes };
+    // JPEG は最後の段にあるときだけ扱う（前の段の ASCII85・Flate などを外して、JPEG のバイト列を取り出す）
+    const last = filters[filters.length - 1];
+    if ((last !== "DCTDecode" && last !== "DCT") || cs.kind === "indexed") return null;
+    let jpeg = stream.contents;
+    if (filters.length > 1) {
+      try {
+        const pre = d.clone(doc.context);
+        pre.set(PDFName.of("Filter"), doc.context.obj(filters.slice(0, -1).map((f) => PDFName.of(f))));
+        pre.delete(PDFName.of("DecodeParms"));
+        pre.delete(PDFName.of("DP"));
+        jpeg = decodePDFRawStream(PDFRawStream.of(pre, stream.contents)).decode();
+      } catch {
+        return null;
+      }
+    }
+    // CMYK の JPEG は触らない：ブラウザーで復号すると、PDF での見え方と色の向きが反転することがある（Adobe の印つきのもので確認）。
+    // グレースケール化では、データを作り直さずに色空間だけを灰色への換算に替える（grayscale.ts）
+    if (cs.kind === "cmyk") return null;
+    return { width, height, kind: "jpeg", data: jpeg, smask, bytes };
   }
   if (filters.some((f) => f === "JPXDecode" || f === "CCITTFaxDecode" || f === "CCF" || f === "JBIG2Decode")) return null;
   let raw: Uint8Array;

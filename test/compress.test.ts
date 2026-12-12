@@ -473,7 +473,7 @@ test("圧縮：白黒 2 値化。スキャンした書類の画像を 1 ビッ�
   const jpeg = await build({});
   const out = await build({ bilevel: true });
   const [im] = await imageSizes(out);
-  assert.equal(im.filter, "CCITTFaxDecode");
+  assert.ok(im.filter === "JBIG2Decode" || im.filter === "CCITTFaxDecode", `白黒の圧縮（JBIG2 か G4）になっていない：${im.filter}`);
   assert.equal(im.w, W, "300dpi までは解像度を保つ（JPEG 用の 150dpi の指定に引きずられない）");
   assert.ok(out.length < bytes.length * 0.15, `元の 15% 未満になる（${bytes.length} → ${out.length}）`);
   assert.ok(out.length < jpeg.length * 0.6, `150dpi の JPEG より小さい（${jpeg.length} → ${out.length}）`);

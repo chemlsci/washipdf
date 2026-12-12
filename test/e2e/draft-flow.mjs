@@ -4,6 +4,7 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -47,7 +48,7 @@ if (!(await page.$(".hero svg")) || !(await page.$(".brand svg"))) fail("ロゴ�
 
 // 署名付き PDF：警告トースト
 await page.setInputFiles('input[type="file"][accept*="pdf"]', join(root, "test", "fixtures", "signed.pdf"));
-await page.waitForSelector(".card", { timeout: 30000 });
+await toPages(page, { timeout: 30000 });
 await page.waitForSelector(".toast", { timeout: 10000 });
 const toast = await page.$eval(".toast", (el) => el.textContent);
 console.log("toast:", toast);
@@ -71,7 +72,7 @@ await page.goto("file://" + html);
 await page.waitForSelector('button:has-text("復元する")', { timeout: 15000 });
 await page.screenshot({ path: join(outDir, "draft-prompt.png") });
 await page.click('button:has-text("復元する")');
-await page.waitForSelector(".card", { timeout: 30000 });
+await toPages(page, { timeout: 30000 });
 await page.click('button[role="tab"]:has-text("編集")');
 await page.waitForSelector(".page-canvas");
 await page.waitForSelector(".obj-text", { timeout: 15000 });

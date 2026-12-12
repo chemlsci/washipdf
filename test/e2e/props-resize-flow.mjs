@@ -3,6 +3,7 @@
 //   node scripts/build.mjs && node test/e2e/props-resize-flow.mjs
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -28,13 +29,15 @@ async function open(context, { lang } = {}) {
   await page.addInitScript((lang) => {
     try {
       localStorage.setItem("washi-pdf.fit", "width");
+      // 右の列（使い方の説明）を出しておく。幅を変えるつまみは、右の列があるときだけ出る
+      if (localStorage.getItem("washi-pdf.help") == null) localStorage.setItem("washi-pdf.help", "open");
       if (lang) localStorage.setItem("washi-pdf.lang", lang);
     } catch {}
   }, lang);
   await page.goto(html);
   await page.waitForSelector(".dropzone", { timeout: 30000 });
   await page.setInputFiles('input[type="file"][accept*="pdf"]', pdf);
-  await page.waitForSelector(".card", { timeout: 30000 });
+  await toPages(page, { timeout: 30000 });
   await page.click('.rail button[role="tab"]:nth-of-type(2), button[role="tab"]:has-text("編集")').catch(() => {});
   await page.waitForSelector(".page-canvas", { timeout: 30000 });
   await page.waitForFunction(() => !document.querySelector(".page-loading"));
@@ -83,7 +86,8 @@ const settle = (page) => page.waitForTimeout(600);
   for (const k of ["boxX", "boxY", "boxW"])
     if (!near(before[k], wide[k], 0.004)) fail(`文字の枠がページの文字からずれた（${k}：${before[k].toFixed(4)} → ${wide[k].toFixed(4)}）`);
   ok("文字の枠は、ページに対して同じ位置・大きさのまま");
-  // 覚える
+  // 覚える（書き込まれたのを確かめてから開き直す。負荷の高いときに、書き込みの前に開き直してしまわないように）
+  await page.waitForFunction(() => localStorage.getItem("washi-pdf.propsWidth") !== null, null, { timeout: 5000 }).catch(() => fail("幅が保存されていない"));
   await page.reload();
   await page.waitForSelector(".dropzone");
   const p2 = await open(context);
@@ -173,7 +177,7 @@ for (const vp of [
   await page.goto(html);
   await page.waitForSelector(".dropzone");
   await page.setInputFiles('input[type="file"][accept*="pdf"]', pdf);
-  await page.waitForSelector(".card");
+  await toPages(page);
   await page.click('button[role="tab"]:has-text("編集")');
   await page.waitForSelector(".page-canvas");
   if (await page.locator(".props-split").count()) fail(`${vp.width}px でつまみが出ている`);

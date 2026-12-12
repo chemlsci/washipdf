@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { toPages } from "./_pages.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -35,7 +36,7 @@ const fx = (f) => join(root, "test", "fixtures", f);
 await page.goto("file://" + html);
 await page.waitForSelector(".dropzone");
 await page.setInputFiles('input[type="file"][accept*="pdf"]', fx("en-standard14.pdf"));
-await page.waitForSelector(".card");
+await toPages(page);
 await page.click('button[role="tab"]:has-text("ツール")');
 await page.fill(".tool-search input", "まとめて処理");
 await page.click('.tool-card[data-tool="batch"]');
